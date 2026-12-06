@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brick Breaker</title>
+<style>
+html,body{height:100%;margin:0}
+body{background:#0b0b1a;color:#39ff88;font-family:"Courier New",monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:22px;letter-spacing:3px;color:#ff3df2;text-shadow:0 0 8px #ff3df2}
+.hud{display:flex;justify-content:space-between;width:min(96vw,640px);font-size:14px}
+canvas{width:min(96vw,640px);aspect-ratio:4/3;background:#000;border:3px solid #1c6b3f;border-radius:6px;box-shadow:0 0 24px rgba(57,255,136,.3);image-rendering:pixelated;touch-action:none}
+p{margin:0;font-size:11px;color:#1c9b5f}
+</style>
+</head>
+<body>
+<h1>BRICK BREAKER</h1>
+<div class="hud"><span id="sc">SCORE 0</span><span id="lv">LEVEL 1</span><span id="li">♥♥♥</span></div>
+<canvas id="c" width="320" height="240"></canvas>
+<p>MOUSE / TOUCH / ← → MOVE · SPACE or CLICK TO LAUNCH</p>
+<script>
+(function(){
+var cv=document.getElementById("c"),x=cv.getContext("2d"),W=320,H=240;
+var COLS=["#ff3df2","#ff7a3d","#ffe94a","#39ff88","#4ae0ff"];
+var keys={},state="title",score=0,lives=3,level=1,pad,ball,bricks=[],parts=[],sp=130,hi=0;
+try{hi=+localStorage.getItem("bb_hi")||0}catch(e){}
+var A=null;
+function beep(f,d,ty){try{A=A||new(window.AudioContext||window.webkitAudioContext)();var o=A.createOscillator(),g=A.createGain();o.type=ty||"square";o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(A.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,A.currentTime+d);o.stop(A.currentTime+d)}catch(e){}}
+function hud(){
+ document.getElementById("sc").textContent="SCORE "+score+"  HI "+hi;
+ document.getElementById("lv").textContent="LEVEL "+level;
+ var h="";for(var i=0;i<lives;i++)h+="♥";
+ document.getElementById("li").textContent=h;
+}
+function resetBall(){ball={x:pad.x+pad.w/2,y:pad.y-4,vx:0,vy:0,r:3,stuck:true}}
+function build(){
+ bricks=[];var rows=Math.min(3+level,7);
+ for(var r=0;r<rows;r++)for(var c=0;c<8;c++){
+  if(level%2===0&&(r+c)%5===0)continue;
+  bricks.push({x:16+c*36,y:24+r*13,w:34,h:10,i:r%5,a:true});
+ }
+ sp=130+level*10;
+}
+function start(){score=0;lives=3;level=1;pad={x:W/2-20,y:H-16,w:40,h:6};build();resetBall();state="play";hud()}
+function boom(px,py,c){for(var i=0;i<8;i++)parts.push({x:px,y:py,vx:(Math.random()-.5)*100,vy:(Math.random()-.5)*100,l:.4,c:c})}
+function launch(){
+ if(state!=="play"){start();return}
+ if(ball.stuck){ball.stuck=false;ball.vx=sp*(Math.random()*.6-.3);ball.vy=-sp;beep(600,.08)}
+}
+function update(dt){
+ parts.forEach(function(p){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt});
+ parts=parts.filter(function(p){return p.l>0});
+ if(state!=="play")return;
+ if(keys.ArrowLeft||keys.a)pad.x-=220*dt;
+ if(keys.ArrowRight||keys.d)pad.x+=220*dt;
+ pad.x=Math.max(2,Math.min(W-pad.w-2,pad.x));
+ if(ball.stuck){ball.x=pad.x+pad.w/2;ball.y=pad.y-4;return}
+ ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+ if(ball.x<ball.r){ball.x=ball.r;ball.vx=Math.abs(ball.vx);beep(300,.04)}
+ if(ball.x>W-ball.r){ball.x=W-ball.r;ball.vx=-Math.abs(ball.vx);beep(300,.04)}
+ if(ball.y<ball.r){ball.y=ball.r;ball.vy=Math.abs(ball.vy);beep(300,.04)}
+ // paddle
+ if(ball.vy>0&&ball.y+ball.r>=pad.y&&ball.y-ball.r<=pad.y+pad.h&&ball.x>=pad.x-ball.r&&ball.x<=pad.x+pad.w+ball.r){
+  var rel=(ball.x-(pad.x+pad.w/2))/(pad.w/2);
+  var ang=Math.max(-1.1,Math.min(1.1,rel*1.1));
+  ball.vx=sp*Math.sin(ang);ball.vy=-sp*Math.cos(ang);
+  ball.y=pad.y-ball.r;beep(440,.05);
+ }
+ // bricks
+ for(var i=0;i<bricks.length;i++){
+  var b=bricks[i];if(!b.a)continue;
+  if(ball.x+ball.r>b.x&&ball.x-ball.r<b.x+b.w&&ball.y+ball.r>b.y&&ball.y-ball.r<b.y+b.h){
+   var dx=Math.min(ball.x-b.x,b.x+b.w-ball.x),dy=Math.min(ball.y-b.y,b.y+b.h-ball.y);
+   if(dx<dy)ball.vx=-ball.vx;else ball.vy=-ball.vy;
+   b.a=false;score+=10+(4-b.i)*5;boom(b.x+b.w/2,b.y+b.h/2,COLS[b.i]);
+   beep(520+b.i*80,.06);
+   sp=Math.min(sp*1.01,240);
+   var m=Math.sqrt(ball.vx*ball.vx+ball.vy*ball.vy)||1;
+   ball.vx=ball.vx/m*sp;ball.vy=ball.vy/m*sp;
+   if(score>hi){hi=score;try{localStorage.setItem("bb_hi",hi)}catch(e){}}
+   break;
+  }
+ }
+ if(!bricks.some(function(b){return b.a})){level++;build();resetBall();beep(880,.3)}
+ if(ball.y>H+6){
+  lives--;beep(90,.4,"sawtooth");
+  if(lives<=0)state="over";else resetBall();
+ }
+ hud();
+}
+function txt(s,y,c,sz){x.fillStyle=c;x.font="bold "+sz+"px 'Courier New',monospace";x.textAlign="center";x.fillText(s,W/2,y)}
+function draw(){
+ x.fillStyle="#000";x.fillRect(0,0,W,H);
+ x.fillStyle="#223";for(var i=0;i<40;i++)x.fillRect((i*73)%W,(i*151)%H,1,1);
+ if(state==="title"){
+  txt("BRICK BREAKER",90,"#ff3df2",22);
+  txt("CLICK / SPACE TO START",140,"#ffe94a",11);
+  txt("HI "+hi,170,"#4ae0ff",11);
+  return;
+ }
+ bricks.forEach(function(b){
+  if(!b.a)return;
+  x.fillStyle=COLS[b.i];x.fillRect(b.x,b.y,b.w,b.h);
+  x.fillStyle="rgba(255,255,255,.35)";x.fillRect(b.x,b.y,b.w,2);
+  x.fillStyle="rgba(0,0,0,.3)";x.fillRect(b.x,b.y+b.h-2,b.w,2);
+ });
+ x.fillStyle="#39ff88";x.fillRect(pad.x,pad.y,pad.w,pad.h);
+ x.fillStyle="#fff";x.fillRect(pad.x+2,pad.y,pad.w-4,2);
+ x.fillStyle="#ffe94a";x.fillRect(ball.x-ball.r,ball.y-ball.r,ball.r*2,ball.r*2);
+ parts.forEach(function(p){x.fillStyle=p.c;x.fillRect(p.x,p.y,2,2)});
+ if(state==="play"&&ball.stuck)txt("CLICK / SPACE TO LAUNCH",H-34,"#ffe94a",9);
+ if(state==="over"){
+  x.fillStyle="rgba(0,0,0,.65)";x.fillRect(0,0,W,H);
+  txt("GAME OVER",100,"#ff3df2",24);
+  txt("SCORE "+score,128,"#39ff88",12);
+  txt("CLICK / SPACE TO RETRY",160,"#ffe94a",10);
+ }
+}
+var last=performance.now();
+function loop(n){var dt=Math.min(.05,(n-last)/1000);last=n;update(dt);draw();requestAnimationFrame(loop)}
+addEventListener("keydown",function(e){
+ if(["ArrowLeft","ArrowRight"," "].indexOf(e.key)>-1)e.preventDefault();
+ keys[e.key]=true;
+ if(e.key===" "||e.key==="Enter")launch();
+});
+addEventListener("keyup",function(e){keys[e.key]=false});
+function moveTo(cx){
+ if(state!=="play")return;
+ var r=cv.getBoundingClientRect();
+ pad.x=(cx-r.left)/r.width*W-pad.w/2;
+}
+cv.addEventListener("pointermove",function(e){moveTo(e.clientX)});
+cv.addEventListener("pointerdown",function(e){moveTo(e.clientX);launch()});
+hud();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
